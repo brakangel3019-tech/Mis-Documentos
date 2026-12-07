@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; frame-src blob:; object-src 'none'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#123a8c">
+<meta name="referrer" content="no-referrer">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Mis Documentos</title>
+<style>
+/* VOICE: sobria, segura, práctica — una billetera de documentos
+   IDEA: carpeta de archivo con candado
+   PICTURE: la propia lista de documentos, con avisos de vencimiento
+   COLOUR and TYPE: azul profundo dominante, blanco, acento coral; fuente del sistema (nada externo)
+   LAYOUT: una columna para celular, barra superior fija, botón flotante para agregar */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0c1222);--card:light-dark(#f5f7fc,#151d33);--line:light-dark(#dfe4f0,#26304b);--ink:light-dark(#121826,#eef1f8);--soft:light-dark(#5a6478,#a3acc2);--brand:#123a8c;--brand2:light-dark(#123a8c,#7da2ff);--acc:#ff6b4a;--bad:#d92d20;--warn:light-dark(#b54708,#fdb022);--ok:light-dark(#067647,#47cd89)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:12px;min-height:44px;padding:10px 16px;background:var(--brand);color:#fff;font-weight:600}
+button.ghost{background:transparent;color:var(--brand2);border:1.5px solid var(--line)}
+button.danger{background:var(--bad)}
+button:disabled{opacity:.55}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+input,select,textarea{width:100%;font-size:16px;min-height:46px;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg)}
+textarea{min-height:90px;resize:vertical}
+label{display:block;font-size:14px;font-weight:600;margin:14px 0 6px;color:var(--soft)}
+.hidden{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.gate{min-height:100%;display:grid;place-items:center;padding:max(24px,env(safe-area-inset-top)) 20px 24px;background:var(--brand);color:#fff}
+.gate .box{width:100%;max-width:380px}
+.gate h1{font-size:32px;line-height:1.1;margin:18px 0 8px;text-wrap:balance}
+.gate p{color:#d6e0ff;margin:0 0 18px}
+.gate label{color:#d6e0ff}
+.gate input{background:#fff;color:#121826;border-color:transparent}
+.gate button{width:100%;margin-top:18px;background:var(--acc)}
+.gate .note{font-size:13px;color:#b9c8f5;margin-top:16px}
+.gate .err{color:#ffd2c8;font-weight:600;min-height:24px;margin-top:10px}
+.logo{width:72px;height:72px;border-radius:18px;box-shadow:0 10px 30px #0005}
+</style>
+
+<section id="setup" class="gate hidden">
+  <form class="box" id="setupForm" autocomplete="off">
+    <img class="logo" src="icon-192.png" alt="">
+    <h1>Crea tu bóveda de documentos</h1>
+    <p>Todo se guarda cifrado en este celular. Nada se sube a internet.</p>
+    <label for="pw1">Contraseña (mínimo 8 caracteres)</label>
+    <input id="pw1" type="password" autocomplete="new-password" minlength="8" required>
+    <label for="pw2">Repite la contraseña</label>
+    <input id="pw2" type="password" autocomplete="new-password" minlength="8" required>
+    <div class="err" id="setupErr"></div>
+    <button type="submit">Crear bóveda</button>
+    <p class="note">Importante: si olvidas la contraseña no hay forma de recuperar los documentos. Nadie puede abrirlos sin ella, ni siquiera tú.</p>
+    <button type="button" class="ghost" id="setupImport" style="background:transparent;color:#fff;border-color:#ffffff55">Restaurar desde un respaldo</button>
+  </form>
+</section>
+
+<section id="lock" class="gate hidden">
+  <form class="box" id="lockForm" autocomplete="off">
+    <img class="logo" src="icon-192.png" alt="">
+    <h1>Mis Documentos</h1>
+    <p>Bóveda bloqueada</p>
+    <label for="pw">Contraseña</label>
+    <input id="pw" type="password" autocomplete="current-password" required>
+    <div class="err" id="lockErr"></div>
+    <button type="submit" id="unlockBtn">Desbloquear</button>
+  </form>
+</section>
+
+<style>
+.top{position:sticky;top:0;z-index:5;background:var(--brand);color:#fff;padding:calc(env(safe-area-inset-top) + 12px) 16px 12px}
+.top .row{display:flex;align-items:center;gap:8px}
+.top h1{font-size:20px;margin:0;flex:1}
+.icon{min-height:44px;min-width:44px;padding:0;display:grid;place-items:center;background:#ffffff1f;border-radius:12px}
+.icon svg{width:22px;height:22px}
+.search{margin-top:10px;background:#fff;color:#121826;border:0}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:12px 16px;scrollbar-width:none}
+.chip{flex:none;min-height:38px;padding:6px 14px;border-radius:99px;background:var(--card);color:var(--ink);border:1.5px solid var(--line);font-weight:500;font-size:15px}
+.chip[aria-pressed=true]{background:var(--brand2);border-color:var(--brand2);color:var(--bg)}
+.alerts{margin:4px 16px 0;padding:12px 14px;border-radius:14px;background:light-dark(#fff4ed,#3a1f14);color:var(--ink);font-size:15px}
+.alerts b{color:var(--acc)}
+.list{padding:8px 16px calc(110px + env(safe-area-inset-bottom));display:grid;gap:10px;max-width:760px;margin:0 auto}
+.doc{display:flex;gap:12px;align-items:center;text-align:left;width:100%;background:var(--card);color:var(--ink);border:1.5px solid var(--line);border-radius:16px;padding:12px;font-weight:400}
+.doc .av{flex:none;width:46px;height:46px;border-radius:12px;display:grid;place-items:center;font-weight:700;font-size:18px;color:#fff;background:var(--brand)}
+.doc .tx{flex:1}
+.doc .nm{font-weight:600;overflow-wrap:anywhere}
+.doc .sub{font-size:14px;color:var(--soft)}
+.badge{display:inline-block;font-size:13px;font-weight:600;padding:2px 8px;border-radius:99px;margin-top:4px;white-space:nowrap}
+.b-bad{background:light-dark(#fee4e2,#55160c);color:var(--bad)}
+.b-warn{background:light-dark(#fef0c7,#4e2b07);color:var(--warn)}
+.b-ok{color:var(--ok);padding-left:0}
+.empty{text-align:center;color:var(--soft);padding:48px 16px}
+.empty svg{width:96px;height:96px;margin-bottom:8px}
+.fab{position:fixed;right:18px;bottom:calc(18px + env(safe-area-inset-bottom));min-height:58px;padding:0 22px;border-radius:18px;background:var(--acc);font-size:17px;box-shadow:0 8px 24px #ff6b4a66;z-index:6}
+</style>
+
+<section id="app" class="hidden">
+  <header class="top">
+    <div class="row">
+      <h1>Mis Documentos</h1>
+      <button class="icon hidden" id="installBtn" title="Instalar app" aria-label="Instalar app"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 19h16"/></svg></button>
+      <button class="icon" id="settingsBtn" aria-label="Ajustes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+      <button class="icon" id="lockBtn" aria-label="Bloquear"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></button>
+    </div>
+    <input class="search" id="q" type="search" placeholder="Buscar documento…" aria-label="Buscar">
+  </header>
+  <nav class="chips" id="chips" aria-label="Categorías"></nav>
+  <div class="alerts hidden" id="alerts"></div>
+  <main class="list" id="list"></main>
+  <button class="fab" id="addBtn">+ Agregar</button>
+</section>
+
+<style>
+.sheet{position:fixed;inset:0;z-index:20;background:var(--bg);overflow-y:auto;padding-bottom:calc(24px + env(safe-area-inset-bottom))}
+.sheet .bar{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:8px;background:var(--bg);border-bottom:1.5px solid var(--line);padding:calc(env(safe-area-inset-top) + 8px) 12px 8px}
+.sheet .bar h2{flex:1;font-size:18px;margin:0;overflow-wrap:anywhere}
+.sheet .bar .icon{background:var(--card);color:var(--ink)}
+.sheet .in{max-width:640px;margin:0 auto;padding:4px 16px}
+.files{display:grid;gap:8px;margin-top:8px}
+.file{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--card)}
+.file .fn{flex:1;font-size:15px;overflow-wrap:anywhere}
+.file .fs{font-size:13px;color:var(--soft);white-space:nowrap}
+.file button{min-height:40px;padding:6px 12px}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:10px}
+.check{display:flex;gap:10px;align-items:center;font-weight:500;color:var(--ink);font-size:15px}
+.check input{width:22px;min-height:22px}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:22px}
+.actions button{flex:1 1 140px}
+.meta{display:grid;gap:4px;margin:14px 0;padding:14px;border-radius:14px;background:var(--card)}
+.meta .k{font-size:13px;color:var(--soft)}
+.notes{white-space:pre-wrap;overflow-wrap:anywhere}
+.prev{margin-top:12px;border-radius:14px;overflow:hidden;border:1.5px solid var(--line);background:var(--card)}
+.prev img{display:block;width:100%;height:auto}
+.prev iframe{display:block;width:100%;height:70vh;border:0;background:#fff}
+.prev .pa{display:flex;gap:8px;flex-wrap:wrap;padding:10px}
+.prev .pa button{flex:1 1 110px;min-height:40px}
+.set h3{font-size:16px;margin:24px 0 4px}
+.set p{margin:4px 0 10px;color:var(--soft);font-size:15px}
+.set button{width:100%;margin-top:6px}
+</style>
+
+<section id="edit" class="sheet hidden" aria-label="Documento">
+  <div class="bar"><button class="icon" data-close aria-label="Cerrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 6l12 12M18 6 6 18"/></svg></button><h2 id="editTitle">Nuevo documento</h2></div>
+  <form class="in" id="editForm" autocomplete="off">
+    <label for="fName">Nombre del documento</label>
+    <input id="fName" required maxlength="120" placeholder="Ej.: Cédula de ciudadanía">
+    <label for="fCat">Categoría</label>
+    <select id="fCat"></select>
+    <input id="fNewCat" class="hidden" maxlength="40" placeholder="Nombre de la nueva categoría" style="margin-top:8px">
+    <label for="fExp">Fecha de vencimiento (opcional)</label>
+    <input id="fExp" type="date">
+    <label for="fNotes">Notas (opcional)</label>
+    <textarea id="fNotes" maxlength="2000" placeholder="Número de radicado, dónde está el original, etc."></textarea>
+    <label>Archivos</label>
+    <div class="files" id="fFiles"></div>
+    <div class="row2">
+      <button type="button" class="ghost" id="pickCam">Tomar foto</button>
+      <button type="button" class="ghost" id="pickFile">Subir archivo</button>
+    </div>
+    <input type="file" id="inCam" accept="image/*" capture="environment" class="hidden">
+    <input type="file" id="inFile" accept="image/*,application/pdf" multiple class="hidden">
+    <label class="check"><input type="checkbox" id="fShrink" checked> Reducir tamaño de las fotos (ahorra espacio)</label>
+    <div class="actions"><button type="submit" id="saveBtn">Guardar</button></div>
+  </form>
+</section>
+
+<section id="view" class="sheet hidden" aria-label="Ver documento">
+  <div class="bar"><button class="icon" data-close aria-label="Cerrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18 9 12l6-6"/></svg></button><h2 id="vTitle"></h2><button class="icon" id="vEdit" aria-label="Editar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button></div>
+  <div class="in">
+    <div class="meta" id="vMeta"></div>
+    <div id="vFiles"></div>
+    <div class="actions"><button class="danger" id="vDel">Eliminar documento</button></div>
+  </div>
+</section>
+
+<section id="settings" class="sheet hidden set" aria-label="Ajustes">
+  <div class="bar"><button class="icon" data-close aria-label="Cerrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18 9 12l6-6"/></svg></button><h2>Ajustes</h2></div>
+  <div class="in">
+    <h3>Copia de respaldo</h3>
+    <p>Descarga un archivo con todos tus documentos (sigue cifrado con tu contraseña). Guárdalo en Drive o en tu PC. Si pierdes el celular, con este archivo recuperas todo.</p>
+    <p id="lastBk"></p>
+    <button id="expBtn">Descargar respaldo</button>
+    <button class="ghost" id="impBtn">Restaurar desde un respaldo</button>
+    <input type="file" id="inBk" accept=".json,application/json" class="hidden">
+    <h3>Seguridad</h3>
+    <label for="lockMin">Bloquear automáticamente tras</label>
+    <select id="lockMin"><option value="1">1 minuto sin uso</option><option value="3">3 minutos sin uso</option><option value="5">5 minutos sin uso</option><option value="10">10 minutos sin uso</option></select>
+    <button class="ghost" id="chgBtn" style="margin-top:12px">Cambiar contraseña</button>
+    <h3>Espacio</h3>
+    <p id="usage">Calculando…</p>
+    <h3>Zona de peligro</h3>
+    <p>Borra la bóveda completa de este celular. Descarga antes un respaldo.</p>
+    <button class="danger" id="wipeBtn">Borrar todo</button>
+  </div>
+</section>
+
+<style>
+dialog{border:0;border-radius:18px;padding:20px;max-width:min(92vw,420px);width:100%;background:var(--bg);color:var(--ink);box-shadow:0 20px 60px #0007}
+dialog::backdrop{background:#0009}
+dialog p{margin:0 0 12px;white-space:pre-line}
+dialog .actions{margin-top:16px}
+dialog input{margin-top:6px}
+.toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#121826;color:#fff;padding:12px 18px;border-radius:12px;z-index:50;max-width:90vw;text-align:center;font-size:15px;box-shadow:0 8px 24px #0006}
+.busy{position:fixed;inset:0;z-index:60;background:#0008;display:grid;place-items:center;color:#fff;font-weight:600;font-size:17px}
+</style>
+
+<dialog id="dlg"><form method="dialog"><p id="dlgMsg"></p><div id="dlgFields"></div><div class="actions"><button value="no" class="ghost" id="dlgNo">Cancelar</button><button value="ok" id="dlgOk">Aceptar</button></div></form></dialog>
+<div class="toast hidden" id="toast" role="status"></div>
+<div class="busy hidden" id="busy"><span id="busyTx">Procesando…</span></div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const enc = new TextEncoder(), dec = new TextDecoder();
+const ITER = 310000;
+const DEFAULT_CATS = ['Identidad','Estudios','Salud','Trabajo','Vivienda','Vehículo','Finanzas','Otros'];
+const CAT_COLORS = ['#123a8c','#ff6b4a','#0e7c7b','#7a3fb0','#b54708','#2f6f3e','#c2185b','#4a5568'];
+
+let db, key = null, cats = [], docs = [], curCat = '', editing = null, viewing = null, urls = [], lastActive = Date.now(), hiddenAt = 0, installEvt = null;
+
+/* ---------- utilidades ---------- */
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2,'0')).join(''));
+const b64 = buf => { const u = new Uint8Array(buf); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+const unb64 = s => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
+const fmtSize = n => n < 1024 ? n + ' B' : n < 1048576 ? (n/1024).toFixed(0) + ' KB' : (n/1048576).toFixed(1) + ' MB';
+const todayStr = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); };
+const parseDay = s => { const [y,m,d] = s.split('-').map(Number); return new Date(y, m-1, d); };
+const daysLeft = s => Math.round((parseDay(s) - parseDay(todayStr())) / 86400000);
+const fmtDate = s => parseDay(s).toLocaleDateString('es-CO', {day:'numeric', month:'short', year:'numeric'});
+const catColor = c => CAT_COLORS[Math.max(0, cats.indexOf(c)) % CAT_COLORS.length];
+
+function toast(msg){ const t = $('toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.add('hidden'), 3200); }
+function busy(on, msg){ $('busyTx').textContent = msg || 'Procesando…'; $('busy').classList.toggle('hidden', !on); }
+
+function ask(msg, {ok = 'Aceptar', cancel = 'Cancelar', danger = false, fields = []} = {}){
+  return new Promise(res => {
+    const d = $('dlg');
+    $('dlgMsg').textContent = msg;
+    $('dlgFields').innerHTML = fields.map((f, i) => `<label for="dlgF${i}">${esc(f.label)}</label><input id="dlgF${i}" type="${f.type || 'text'}" autocomplete="off">`).join('');
+    $('dlgOk').textContent = ok; $('dlgOk').className = danger ? 'danger' : '';
+    $('dlgNo').textContent = cancel; $('dlgNo').classList.toggle('hidden', !cancel);
+    d.onclose = () => res(d.returnValue === 'ok' ? (fields.length ? fields.map((_, i) => $('dlgF' + i).value) : true) : false);
+    d.returnValue = ''; d.showModal();
+    if (fields.length) $('dlgF0').focus();
+  });
+}
+
+/* ---------- base de datos local (IndexedDB) ---------- */
+function openDB(){ return new Promise((res, rej) => { const r = indexedDB.open('mis-documentos', 1); r.onupgradeneeded = () => { const d = r.result; d.createObjectStore('meta'); d.createObjectStore('docs', {keyPath:'id'}); d.createObjectStore('files', {keyPath:'id'}); }; r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+function tx(store, mode, fn){ return new Promise((res, rej) => { const t = db.transaction(store, mode); let out; const r = fn(t.objectStore(store)); if (r) r.onsuccess = () => out = r.result; t.oncomplete = () => res(out); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error); }); }
+const dbGet = (st, k) => tx(st, 'readonly', s => s.get(k));
+const dbPut = (st, v, k) => tx(st, 'readwrite', s => k === undefined ? s.put(v) : s.put(v, k));
+const dbDel = (st, k) => tx(st, 'readwrite', s => s.delete(k));
+const dbAll = st => tx(st, 'readonly', s => s.getAll());
+function writeAll({config, catsRec, docsRecs, filesRecs}, wipe){
+  return new Promise((res, rej) => {
+    const t = db.transaction(['meta','docs','files'], 'readwrite');
+    const m = t.objectStore('meta'), d = t.objectStore('docs'), f = t.objectStore('files');
+    if (wipe){ m.clear(); d.clear(); f.clear(); }
+    if (config) m.put(config, 'config');
+    if (catsRec) m.put(catsRec, 'cats');
+    docsRecs.forEach(x => d.put(x)); filesRecs.forEach(x => f.put(x));
+    t.oncomplete = res; t.onerror = () => rej(t.error); t.onabort = () => rej(t.error);
+  });
+}
+
+/* ---------- cifrado (AES-GCM 256 + PBKDF2) ---------- */
+async function deriveKey(pw, salt, iter){
+  const base = await crypto.subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2', salt, iterations:iter, hash:'SHA-256'}, base, {name:'AES-GCM', length:256}, false, ['encrypt','decrypt']);
+}
+async function encBytes(k, data){ const iv = crypto.getRandomValues(new Uint8Array(12)); const ct = await crypto.subtle.encrypt({name:'AES-GCM', iv}, k, data); return {iv, ct:new Uint8Array(ct)}; }
+async function decBytes(k, o){ return new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM', iv:o.iv}, k, o.ct)); }
+const encJSON = (k, o) => encBytes(k, enc.encode(JSON.stringify(o)));
+const decJSON = async (k, o) => JSON.parse(dec.decode(await decBytes(k, o)));
+async function tryKey(pw, cfg){ const k = await deriveKey(pw, cfg.salt, cfg.iter); try { const r = dec.decode(await decBytes(k, cfg.check)); return r === 'mis-documentos-ok' ? k : null; } catch { return null; } }
+async function newConfig(pw){ const salt = crypto.getRandomValues(new Uint8Array(16)); const k = await deriveKey(pw, salt, ITER); const check = await encBytes(k, enc.encode('mis-documentos-ok')); return {k, config:{salt, iter:ITER, check}}; }
+
+/* ---------- pantallas ---------- */
+function show(id){ ['setup','lock','app'].forEach(s => $(s).classList.toggle('hidden', s !== id)); }
+function closeSheets(){ ['edit','view','settings'].forEach(s => $(s).classList.add('hidden')); freeUrls(); }
+function freeUrls(){ urls.forEach(u => URL.revokeObjectURL(u)); urls = []; }
+
+async function start(){
+  try { db = await openDB(); } catch { document.body.innerHTML = '<p style="padding:24px">Este navegador no permite guardar datos (¿modo incógnito?). Abre la app en Chrome normal.</p>'; return; }
+  const cfg = await dbGet('meta', 'config');
+  show(cfg ? 'lock' : 'setup');
+  if (cfg) $('pw').focus();
+}
+
+$('setupForm').onsubmit = async e => {
+  e.preventDefault();
+  const a = $('pw1').value, b = $('pw2').value;
+  if (a.length < 8) return $('setupErr').textContent = 'Usa al menos 8 caracteres.';
+  if (a !== b) return $('setupErr').textContent = 'Las contraseñas no coinciden.';
+  busy(true, 'Creando bóveda…');
+  const {k, config} = await newConfig(a);
+  cats = DEFAULT_CATS.slice();
+  await writeAll({config, catsRec: await encJSON(k, cats), docsRecs:[], filesRecs:[]}, true);
+  $('pw1').value = $('pw2').value = '';
+  busy(false); key = k; docs = []; persist(); enterApp();
+};
+
+$('lockForm').onsubmit = async e => {
+  e.preventDefault();
+  $('lockErr').textContent = ''; $('unlockBtn').disabled = true; $('unlockBtn').textContent = 'Abriendo…';
+  const cfg = await dbGet('meta', 'config');
+  const k = await tryKey($('pw').value, cfg);
+  $('unlockBtn').disabled = false; $('unlockBtn').textContent = 'Desbloquear';
+  if (!k){ $('lockErr').textContent = 'Contraseña incorrecta.'; $('pw').select(); return; }
+  $('pw').value = ''; key = k;
+  busy(true, 'Cargando…');
+  try {
+    const cr = await dbGet('meta', 'cats'); cats = cr ? await decJSON(k, cr) : DEFAULT_CATS.slice();
+    const recs = await dbAll('docs');
+    docs = await Promise.all(recs.map(async r => ({id:r.id, ...(await decJSON(k, r))})));
+  } finally { busy(false); }
+  persist(); enterApp();
+};
+
+function enterApp(){ lastActive = Date.now(); curCat = ''; $('q').value = ''; show('app'); render(); }
+
+function lockNow(){ key = null; docs = []; cats = []; editing = viewing = null; closeSheets(); $('list').innerHTML = ''; show('lock'); setTimeout(() => $('pw').focus(), 50); }
+async function persist(){ try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch {} }
+
+/* ---------- lista ---------- */
+function render(){
+  const q = $('q').value.trim().toLowerCase();
+  const counts = {}; docs.forEach(d => counts[d.cat] = (counts[d.cat] || 0) + 1);
+  const used = cats.filter(c => counts[c]);
+  $('chips').innerHTML = [`<button class="chip" data-cat="" aria-pressed="${curCat === ''}">Todos (${docs.length})</button>`]
+    .concat(used.map(c => `<button class="chip" data-cat="${esc(c)}" aria-pressed="${curCat === c}">${esc(c)} (${counts[c]})</button>`)).join('');
+  const exp = docs.filter(d => d.expires && daysLeft(d.expires) <= 30);
+  const nBad = exp.filter(d => daysLeft(d.expires) < 0).length, nWarn = exp.length - nBad;
+  $('alerts').classList.toggle('hidden', !exp.length);
+  $('alerts').innerHTML = [nBad ? `<b>${nBad}</b> documento${nBad > 1 ? 's' : ''} vencido${nBad > 1 ? 's' : ''}` : '', nWarn ? `<b>${nWarn}</b> vence${nWarn > 1 ? 'n' : ''} en los próximos 30 días` : ''].filter(Boolean).join(' · ');
+  const list = docs.filter(d => (!curCat || d.cat === curCat) && (!q || (d.name + ' ' + d.cat + ' ' + (d.notes || '')).toLowerCase().includes(q)))
+    .sort((a, b) => a.name.localeCompare(b.name, 'es'));
+  if (!docs.length){
+    $('list').innerHTML = `<div class="empty"><svg viewBox="0 0 96 96"><path d="M14 30a6 6 0 0 1 6-6h20l7 8h29a6 6 0 0 1 6 6v36a6 6 0 0 1-6 6H20a6 6 0 0 1-6-6z" fill="var(--card)" stroke="var(--line)" stroke-width="3"/><rect x="38" y="48" width="20" height="16" rx="3" fill="#ff6b4a"/><path d="M42 48v-5a6 6 0 0 1 12 0v5" fill="none" stroke="#ff6b4a" stroke-width="3"/></svg><p><b>Tu bóveda está vacía</b><br>Toca “+ Agregar” para guardar tu primer documento: cédula, diplomas, certificados…</p></div>`;
+    return;
+  }
+  if (!list.length){ $('list').innerHTML = '<div class="empty"><p>No hay documentos que coincidan.</p></div>'; return; }
+  $('list').innerHTML = list.map(d => `<button class="doc" data-id="${esc(d.id)}">
+    <span class="av" style="background:${catColor(d.cat)}">${esc(d.cat.charAt(0).toUpperCase())}</span>
+    <span class="tx"><span class="nm">${esc(d.name)}</span><br><span class="sub">${esc(d.cat)} · ${d.files.length} archivo${d.files.length === 1 ? '' : 's'}</span>${badge(d.expires)}</span></button>`).join('');
+}
+function badge(exp){
+  if (!exp) return '';
+  const n = daysLeft(exp);
+  if (n < 0) return `<br><span class="badge b-bad">Vencido hace ${-n} día${n === -1 ? '' : 's'}</span>`;
+  if (n === 0) return `<br><span class="badge b-bad">Vence hoy</span>`;
+  if (n <= 30) return `<br><span class="badge b-warn">Vence en ${n} día${n === 1 ? '' : 's'}</span>`;
+  return `<br><span class="badge b-ok">Vigente hasta ${esc(fmtDate(exp))}</span>`;
+}
+
+$('chips').onclick = e => { const b = e.target.closest('.chip'); if (!b) return; curCat = b.dataset.cat; render(); };
+$('q').oninput = render;
+$('list').onclick = e => { const b = e.target.closest('.doc'); if (b) openView(b.dataset.id); };
+
+/* ---------- agregar / editar ---------- */
+function fillCats(sel){
+  $('fCat').innerHTML = cats.map(c => `<option${c === sel ? ' selected' : ''}>${esc(c)}</option>`).join('') + '<option value="__new">+ Nueva categoría…</option>';
+  $('fNewCat').classList.add('hidden'); $('fNewCat').value = '';
+}
+$('fCat').onchange = () => { const n = $('fCat').value === '__new'; $('fNewCat').classList.toggle('hidden', !n); if (n) $('fNewCat').focus(); };
+
+function openEdit(doc){
+  editing = {doc, keep: doc ? doc.files.slice() : [], pending: [], removed: []};
+  $('editTitle').textContent = doc ? 'Editar documento' : 'Nuevo documento';
+  $('fName').value = doc ? doc.name : '';
+  fillCats(doc ? doc.cat : (curCat || cats[0]));
+  $('fExp').value = doc ? doc.expires || '' : '';
+  $('fNotes').value = doc ? doc.notes || '' : '';
+  renderEditFiles();
+  $('view').classList.add('hidden'); $('edit').classList.remove('hidden'); $('edit').scrollTop = 0;
+  if (!doc) $('fName').focus();
+}
+function renderEditFiles(){
+  const rows = editing.keep.map((f, i) => `<div class="file"><span class="fn">${esc(f.name)}</span><span class="fs">${fmtSize(f.size)}</span><button type="button" class="ghost" data-rk="${i}">Quitar</button></div>`)
+    .concat(editing.pending.map((f, i) => `<div class="file"><span class="fn">${esc(f.name)} <small>(nuevo)</small></span><span class="fs">${fmtSize(f.size)}</span><button type="button" class="ghost" data-rp="${i}">Quitar</button></div>`));
+  $('fFiles').innerHTML = rows.length ? rows.join('') : '<p style="margin:0;color:var(--soft);font-size:15px">Aún no hay archivos. Toma una foto o sube un PDF.</p>';
+}
+$('fFiles').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.rk !== undefined){ const [f] = editing.keep.splice(+b.dataset.rk, 1); editing.removed.push(f.fid); }
+  else editing.pending.splice(+b.dataset.rp, 1);
+  renderEditFiles();
+};
+$('pickCam').onclick = () => $('inCam').click();
+$('pickFile').onclick = () => $('inFile').click();
+const addPicked = e => { for (const f of e.target.files) editing.pending.push(f); e.target.value = ''; renderEditFiles(); };
+$('inCam').onchange = addPicked; $('inFile').onchange = addPicked;
+
+async function shrink(file){
+  try {
+    const bmp = await createImageBitmap(file);
+    const s = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
+    if (s === 1 && file.size < 1.5e6){ bmp.close && bmp.close(); return file; }
+    const c = document.createElement('canvas'); c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); bmp.close && bmp.close();
+    const b = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
+    return b && b.size < file.size ? new File([b], file.name.replace(/\.[^.]+$/, '') + '.jpg', {type:'image/jpeg'}) : file;
+  } catch { return file; }
+}
+
+$('editForm').onsubmit = async e => {
+  e.preventDefault();
+  const name = $('fName').value.trim(); if (!name) return toast('Escribe el nombre del documento');
+  let cat = $('fCat').value;
+  if (cat === '__new'){ cat = $('fNewCat').value.trim(); if (!cat) return toast('Escribe el nombre de la categoría'); }
+  if (!editing.keep.length && !editing.pending.length && !(await ask('Este documento no tiene archivos. ¿Guardarlo así (solo con los datos)?', {ok:'Guardar'}))) return;
+  busy(true, 'Cifrando y guardando…');
+  try {
+    if (!cats.includes(cat)){ cats.push(cat); await dbPut('meta', await encJSON(key, cats), 'cats'); }
+    const files = editing.keep.slice();
+    for (const p of editing.pending){
+      const f = ($('fShrink').checked && p.type.startsWith('image/')) ? await shrink(p) : p;
+      const fid = uid(); const ef = await encBytes(key, new Uint8Array(await f.arrayBuffer()));
+      await dbPut('files', {id:fid, iv:ef.iv, ct:ef.ct});
+      files.push({fid, name:f.name || 'archivo', type:f.type || 'application/octet-stream', size:f.size});
+    }
+    for (const fid of editing.removed) await dbDel('files', fid);
+    const d = editing.doc;
+    const meta = {name, cat, expires:$('fExp').value || '', notes:$('fNotes').value.trim(), files, created:d ? d.created : Date.now(), updated:Date.now()};
+    const id = d ? d.id : uid();
+    const er = await encJSON(key, meta); await dbPut('docs', {id, iv:er.iv, ct:er.ct});
+    docs = docs.filter(x => x.id !== id).concat([{id, ...meta}]);
+    busy(false); closeSheets(); render(); toast('Documento guardado'); openView(id);
+  } catch (err) { busy(false); toast('No se pudo guardar: ' + (err.name === 'QuotaExceededError' ? 'no hay espacio suficiente' : err.message)); }
+};
+
+/* ---------- ver documento ---------- */
+function openView(id){
+  const d = docs.find(x => x.id === id); if (!d) return;
+  viewing = d; freeUrls();
+  $('vTitle').textContent = d.name;
+  $('vMeta').innerHTML = `<span class="k">Categoría</span><span>${esc(d.cat)}</span>` +
+    (d.expires ? `<span class="k" style="margin-top:6px">Vencimiento</span><span>${esc(fmtDate(d.expires))}${badge(d.expires)}</span>` : '') +
+    (d.notes ? `<span class="k" style="margin-top:6px">Notas</span><span class="notes">${esc(d.notes)}</span>` : '');
+  $('vFiles').innerHTML = d.files.length ? d.files.map((f, i) => `<div class="prev" id="pv${i}"><div class="file" style="border:0;border-radius:0"><span class="fn">${esc(f.name)}</span><span class="fs">${fmtSize(f.size)}</span></div><div class="pa"><button data-act="ver" data-i="${i}">Ver</button>${navigator.canShare ? `<button class="ghost" data-act="share" data-i="${i}">Compartir</button>` : ''}<button class="ghost" data-act="down" data-i="${i}">Descargar</button></div></div>`).join('') : '<p style="color:var(--soft)">Este documento no tiene archivos.</p>';
+  $('view').classList.remove('hidden'); $('view').scrollTop = 0;
+}
+async function fileBlob(f){ const rec = await dbGet('files', f.fid); if (!rec) throw new Error('archivo no encontrado'); return new Blob([await decBytes(key, rec)], {type:f.type}); }
+function saveBlob(blob, name){ const u = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); }
+
+$('vFiles').onclick = async e => {
+  const b = e.target.closest('button[data-act]'); if (!b) return;
+  const i = +b.dataset.i, f = viewing.files[i];
+  try {
+    const blob = await fileBlob(f);
+    if (b.dataset.act === 'ver'){
+      const box = $('pv' + i); const old = box.querySelector('.media'); if (old){ old.remove(); b.textContent = 'Ver'; return; }
+      const u = URL.createObjectURL(blob); urls.push(u);
+      const m = document.createElement('div'); m.className = 'media';
+      if (f.type.startsWith('image/')){ const img = document.createElement('img'); img.src = u; img.alt = f.name; m.appendChild(img); }
+      else if (f.type === 'application/pdf'){
+        const fr = document.createElement('iframe'); fr.src = u; fr.title = f.name; m.appendChild(fr);
+        const p = document.createElement('p'); p.style.cssText = 'padding:0 12px;font-size:14px;color:var(--soft)'; p.textContent = 'Si el PDF no se ve aquí, usa “Descargar” o “Compartir” para abrirlo con otra app.'; m.appendChild(p);
+      } else { const p = document.createElement('p'); p.style.padding = '0 12px'; p.textContent = 'Este tipo de archivo no se puede previsualizar. Usa “Descargar”.'; m.appendChild(p); }
+      box.insertBefore(m, box.querySelector('.pa')); b.textContent = 'Ocultar';
+    } else if (b.dataset.act === 'share'){
+      const file = new File([blob], f.name, {type:f.type});
+      if (navigator.canShare({files:[file]})) await navigator.share({files:[file], title:viewing.name});
+      else toast('Este celular no permite compartir este archivo');
+    } else saveBlob(blob, f.name);
+  } catch (err) { if (err.name !== 'AbortError') toast('No se pudo abrir el archivo'); }
+};
+$('vEdit').onclick = () => openEdit(viewing);
+$('vDel').onclick = async () => {
+  if (!(await ask(`¿Eliminar “${viewing.name}” y sus archivos? No se puede deshacer.`, {ok:'Eliminar', danger:true}))) return;
+  for (const f of viewing.files) await dbDel('files', f.fid);
+  await dbDel('docs', viewing.id);
+  docs = docs.filter(x => x.id !== viewing.id); closeSheets(); render(); toast('Documento eliminado');
+};
+
+/* ---------- ajustes ---------- */
+async function openSettings(){
+  $('lockMin').value = getLockMin();
+  let last = null; try { last = localStorage.getItem('ultimoRespaldo'); } catch {}
+  $('lastBk').textContent = last ? 'Último respaldo: ' + new Date(+last).toLocaleString('es-CO') : 'Aún no has descargado ningún respaldo.';
+  $('settings').classList.remove('hidden');
+  try { const s = await navigator.storage.estimate(); const p = await (navigator.storage.persisted ? navigator.storage.persisted() : false);
+    $('usage').textContent = `Usado: ${fmtSize(s.usage || 0)} de ${fmtSize(s.quota || 0)} disponibles. ` + (p ? 'Almacenamiento protegido: el navegador no lo borrará solo.' : 'Instala la app en la pantalla de inicio para que el navegador no borre los datos.');
+  } catch { $('usage').textContent = 'No disponible en este navegador.'; }
+}
+function getLockMin(){ try { return localStorage.getItem('bloqueoMin') || '3'; } catch { return '3'; } }
+$('lockMin').onchange = () => { try { localStorage.setItem('bloqueoMin', $('lockMin').value); } catch {} };
+
+$('expBtn').onclick = async () => {
+  busy(true, 'Preparando respaldo…');
+  try {
+    const cfg = await dbGet('meta', 'config'), cr = await dbGet('meta', 'cats');
+    const ser = o => ({iv:b64(o.iv), ct:b64(o.ct)});
+    const out = {app:'mis-documentos', v:1, fecha:new Date().toISOString(), config:{salt:b64(cfg.salt), iter:cfg.iter, check:ser(cfg.check)}, cats:cr ? ser(cr) : null,
+      docs:(await dbAll('docs')).map(x => ({id:x.id, ...ser(x)})), files:(await dbAll('files')).map(x => ({id:x.id, ...ser(x)}))};
+    saveBlob(new Blob([JSON.stringify(out)], {type:'application/json'}), `respaldo-mis-documentos-${todayStr()}.json`);
+    try { localStorage.setItem('ultimoRespaldo', Date.now()); } catch {}
+    busy(false); toast('Respaldo descargado. Guárdalo en un lugar seguro.'); openSettings();
+  } catch (err) { busy(false); toast('No se pudo crear el respaldo'); }
+};
+
+const pickBackup = () => $('inBk').click();
+$('impBtn').onclick = pickBackup; $('setupImport').onclick = pickBackup;
+$('inBk').onchange = async e => {
+  const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+  let data; try { data = JSON.parse(await file.text()); } catch { return toast('El archivo no es un respaldo válido'); }
+  if (data.app !== 'mis-documentos' || !data.config) return toast('El archivo no es un respaldo de esta app');
+  const hasVault = !!(await dbGet('meta', 'config'));
+  if (hasVault && !(await ask(`Restaurar el respaldo del ${new Date(data.fecha).toLocaleString('es-CO')} reemplazará TODO lo que hay ahora en este celular. ¿Continuar?`, {ok:'Restaurar', danger:true}))) return;
+  busy(true, 'Restaurando…');
+  try {
+    const des = o => ({iv:unb64(o.iv), ct:unb64(o.ct)});
+    await writeAll({config:{salt:unb64(data.config.salt), iter:data.config.iter, check:des(data.config.check)}, catsRec:data.cats ? des(data.cats) : null,
+      docsRecs:data.docs.map(x => ({id:x.id, ...des(x)})), filesRecs:data.files.map(x => ({id:x.id, ...des(x)}))}, true);
+    busy(false); lockNow(); toast('Respaldo restaurado. Entra con la contraseña que tenías cuando lo hiciste.');
+  } catch { busy(false); toast('No se pudo restaurar el respaldo'); }
+};
+
+$('chgBtn').onclick = async () => {
+  const r = await ask('Cambiar contraseña', {ok:'Cambiar', fields:[{label:'Contraseña actual', type:'password'}, {label:'Nueva contraseña (mín. 8)', type:'password'}, {label:'Repite la nueva', type:'password'}]});
+  if (!r) return;
+  const [cur, n1, n2] = r;
+  if (n1.length < 8) return toast('La nueva contraseña debe tener al menos 8 caracteres');
+  if (n1 !== n2) return toast('Las contraseñas nuevas no coinciden');
+  busy(true, 'Verificando…');
+  const cfg = await dbGet('meta', 'config');
+  const old = await tryKey(cur, cfg);
+  if (!old){ busy(false); return toast('La contraseña actual no es correcta'); }
+  busy(true, 'Volviendo a cifrar todo…');
+  try {
+    const {k, config} = await newConfig(n1);
+    const re = async (o) => { const x = await encBytes(k, await decBytes(old, o)); return x; };
+    const cr = await dbGet('meta', 'cats');
+    const docsRecs = await Promise.all((await dbAll('docs')).map(async x => ({id:x.id, ...(await re(x))})));
+    const filesRecs = []; for (const x of await dbAll('files')) filesRecs.push({id:x.id, ...(await re(x))});
+    await writeAll({config, catsRec:cr ? await re(cr) : null, docsRecs, filesRecs}, false);
+    key = k; busy(false); toast('Contraseña cambiada. Descarga un respaldo nuevo: los anteriores siguen usando la contraseña vieja.');
+  } catch { busy(false); toast('No se pudo cambiar la contraseña. Tus datos siguen con la contraseña anterior.'); }
+};
+
+$('wipeBtn').onclick = async () => {
+  const r = await ask('Esto borra TODOS tus documentos de este celular. Escribe BORRAR para confirmar.', {ok:'Borrar todo', danger:true, fields:[{label:'Confirmación'}]});
+  if (!r || r[0].trim().toUpperCase() !== 'BORRAR') return;
+  await writeAll({docsRecs:[], filesRecs:[]}, true);
+  key = null; docs = []; cats = []; closeSheets(); show('setup'); toast('Bóveda borrada');
+};
+
+/* ---------- eventos generales ---------- */
+$('addBtn').onclick = () => openEdit(null);
+$('settingsBtn').onclick = openSettings;
+$('lockBtn').onclick = lockNow;
+document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => { const s = b.closest('.sheet'); s.classList.add('hidden'); if (s.id === 'view') freeUrls(); if (s.id === 'edit' && editing && editing.doc) openView(editing.doc.id); });
+
+['pointerdown','keydown','scroll','touchstart'].forEach(ev => addEventListener(ev, () => lastActive = Date.now(), {passive:true, capture:true}));
+setInterval(() => { if (key && Date.now() - lastActive > getLockMin() * 60000) lockNow(); }, 10000);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) hiddenAt = Date.now();
+  else if (key && hiddenAt && Date.now() - hiddenAt > 60000) lockNow();
+});
+
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('installBtn').classList.remove('hidden'); });
+$('installBtn').onclick = async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; $('installBtn').classList.add('hidden'); };
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+
+start();
+}
+</script>
+</body>
+</html>
